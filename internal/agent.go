@@ -21,6 +21,13 @@ type agentCommand struct {
 
 // RunAgent is the main entry point for the agent
 func RunAgent(config configuration.Config, collectorsList []*collectors.Collector, version string, nc *nats.Conn) {
+	// A dry run prints one heartbeat and one report, whatever the config says about daemonize.
+	if config.DRYRUN {
+		HeartbeatTask(config, version, nc)
+		ReportTask(config, collectorsList, version, nc)
+		return
+	}
+
 	// Create a new scheduler
 	scheduler, err := gocron.NewScheduler()
 	if err != nil {
