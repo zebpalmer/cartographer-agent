@@ -14,6 +14,9 @@ import (
 )
 
 // agentCommand represents a command received via NATS
+// flushTimeout is how long a one-off run waits for the broker to take its report.
+const flushTimeout = 10 * time.Second
+
 type agentCommand struct {
 	Action        string `json:"action"`
 	TargetVersion string `json:"target_version,omitempty"`
@@ -59,6 +62,10 @@ func RunAgent(config configuration.Config, collectorsList []*collectors.Collecto
 	ReportTask(config, collectorsList, version, nc)
 
 	if !config.Daemonize {
+		if err := flushReport(nc, flushTimeout); err != nil {
+			slog.Error("Report may not have been sent", slog.String("error", err.Error()))
+			os.Exit(1)
+		}
 		slog.Warn("Non-daemon mode, exiting after sending report")
 		os.Exit(0)
 	} else {
@@ -132,6 +139,15 @@ func getFQDN(config configuration.Config) string {
 	}
 	fqdn, _ := collectors.GetFQDN()
 	return fqdn
+}
+
+// flushReport waits until the broker has everything published so far. Publishing only fills a
+// buffer, and os.Exit would drop it.
+func flushReport(nc *nats.Conn, timeout time.Duration) error {
+	if nc == nil {
+		return nil
+	}
+	return nc.FlushTimeout(timeout)
 }
 
 func getReportIntervals(config configuration.Config) (time.Duration, time.Duration) {
